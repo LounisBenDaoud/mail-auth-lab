@@ -1,55 +1,54 @@
-# Dossier de preuves — laboratoire SPF, DKIM et DMARC
+# Evidence bundle — SPF, DKIM and DMARC laboratory
 
-Ce dossier accompagne le rapport `Rapport_lab_authentification.pdf`.
+This folder is the evidence trail for the laboratory: what the environment
+was, what each scenario did, and what the receiver delivered.
 
-## 1. Configuration du laboratoire — `configuration/`
+## 1. Laboratory configuration — `configuration/`
 
-Les fichiers qui definissent l'environnement experimental (voir
-`configuration/LISEZ-MOI.md`) : `docker-compose.yml`, le fichier `.env` qui
-selectionne le mode d'authentification, les zones DNS (`SPF`, `DKIM`, `DMARC`),
-le recepteur, l'emetteur, le relais et les scripts de capture.
+The files that define the experimental environment (see
+`configuration/README.md`): `docker-compose.yml`, the `.env` file that selects
+the authentication mode, the DNS zones (SPF, DKIM, DMARC), the receiver, the
+sender, the relay and the capture scripts.
 
 ## 2. Scenarios — `phase2/`
 
-Douze dossiers, un par scenario. Chacun contient :
+Twelve folders, one per scenario. Each one contains:
 
-| Fichier | Contenu |
+| File | Content |
 |---|---|
-| `meta.txt` | scenario, horodatage, `AUTH_MODE` lu par le conteneur, politique DMARC, serial SOA |
-| `command.txt` | la commande exacte executee |
-| `command-output.txt` | sa sortie, y compris le refus `550` du scenario 7c |
-| `exit-status.txt` | code de sortie de l'emetteur (`1` pour 7c) |
-| `dns.txt` | les enregistrements SPF, DKIM et DMARC au moment du test |
-| `receiver.log` | uniquement les lignes produites par ce scenario |
-| `inbox/`, `quarantine/`, `rejected/` | le message tel que livre, avec son en-tete `Authentication-Results` |
-| `README.md` | attendu vs observe, verdict et interpretation |
+| `meta.txt` | scenario, timestamp, `AUTH_MODE` read by the container, DMARC policy, SOA serial |
+| `command.txt` | the exact command that was run |
+| `command-output.txt` | its output, including the `550` refusal of scenario 7c |
+| `exit-status.txt` | exit status of the sender (`1` for 7c) |
+| `dns.txt` | the SPF, DKIM and DMARC records at the time of the test |
+| `receiver.log` | only the lines produced by this scenario |
+| `inbox/`, `quarantine/`, `rejected/` | the message as delivered, with its `Authentication-Results` header |
+| `README.md` | expected vs observed, verdict and interpretation |
 
-| Scenario | Intitule | SPF | DKIM | DMARC | Livraison | Dossier |
+| Scenario | Title | SPF | DKIM | DMARC | Delivered to | Folder |
 |---|---|---|---|---|---|---|
-| `01_no_protection` | Aucune protection, From falsifie | `none` | `none` | `none` | `inbox` | OK   |
-| `02_spf_fail` | Echec SPF | `fail` | `none` | `none` | `inbox` | OK   |
-| `03_spf_pass_spoofed` | SPF reussi, From usurpe | `pass` | `none` | `none` | `inbox` | OK   |
-| `04_valid_dkim` | Signature DKIM valide | `none` | `pass` | `none` | `inbox` | OK   |
-| `05_dkim_tampered` | Corps modifie apres signature | `none` | `fail` | `none` | `inbox` | OK   |
-| `06_attacker_dkim` | DKIM valide signe par l'attaquant | `none` | `pass` | `none` | `inbox` | OK   |
+| `01_no_protection` | No protection, spoofed From | `none` | `none` | `none` | `inbox` | OK   |
+| `02_spf_fail` | SPF failure | `fail` | `none` | `none` | `inbox` | OK   |
+| `03_spf_pass_spoofed` | SPF pass with a spoofed From | `pass` | `none` | `none` | `inbox` | OK   |
+| `04_valid_dkim` | Valid DKIM signature | `none` | `pass` | `none` | `inbox` | OK   |
+| `05_dkim_tampered` | Body modified after signing | `none` | `fail` | `none` | `inbox` | OK   |
+| `06_attacker_dkim` | Valid DKIM signed by the attacker | `none` | `pass` | `none` | `inbox` | OK   |
 | `07a_dmarc_none` | DMARC p=none | `pass` | `pass` | `fail` | `inbox` | OK   |
 | `07b_dmarc_quarantine` | DMARC p=quarantine | `pass` | `pass` | `fail` | `quarantine` | OK   |
 | `07c_dmarc_reject` | DMARC p=reject | `pass` | `pass` | `fail` | `rejected` | OK   |
-| `08_replay` | Rejeu d'un message signe | `fail` | `pass` | `pass` | `inbox` | OK   |
-| `09_forwarding` | Transfert via forwarder | `fail` | `pass` | `pass` | `inbox` | OK   |
-| `10_all_correct` | Configuration entierement correcte | `pass` | `pass` | `pass` | `inbox` | OK   |
+| `08_replay` | Replay of a signed message | `fail` | `pass` | `pass` | `inbox` | OK   |
+| `09_forwarding` | Forwarding through a relay | `fail` | `pass` | `pass` | `inbox` | OK   |
+| `10_all_correct` | Fully correct configuration | `pass` | `pass` | `pass` | `inbox` | OK   |
 
-Synthese : `phase2/RESULTS.md`.
+Summary: `phase2/RESULTS.md`.
 
-## 3. Verification hors-ligne — `phase2/preflight_*.txt`
+## 3. Offline verification — `phase2/preflight_*.txt`
 
-`preflight_before_fix.txt` montre ce que produisait la configuration initiale
-(cles DKIM publiees erronees : huit scenarios en echec) et
-`preflight_after_fix.txt` la configuration corrigee. Utile pour la section
-« erreurs corrigees » du rapport.
+`preflight_before_fix.txt` shows what the original configuration produced
+(wrong DKIM keys published: eight scenarios failing) and
+`preflight_after_fix.txt` the corrected configuration.
 
-## 4. Verifications reelles — `phase3/`
+## 4. Real-world checks — `../phase3/`
 
-`dns_lookups.txt` (enregistrements SPF et DMARC de trois domaines publics) et
-`captures/` : Gmail « Afficher l'original », rapport Mail-tester, inspecteur
-DMARC de dmarcian.
+`dns_lookups.txt` holds the SPF, DKIM and DMARC records of three public
+domains, produced by `../phase3/lookup_public_dns.sh`.

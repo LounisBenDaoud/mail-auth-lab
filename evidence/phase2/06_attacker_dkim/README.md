@@ -1,32 +1,32 @@
-# 06 Attacker Dkim
+# Valid DKIM signed by the attacker's domain
 
-**Titre** : DKIM valide signe par le domaine de l'attaquant
+Scenario: `06_attacker_dkim`
 
-**Objectif** : Montrer qu'une signature DKIM valide n'authentifie que le domaine signataire, pas l'adresse From.
+**Objective**: Show that a valid DKIM signature authenticates only the signing domain, never the From address.
 
-**Configuration** : AUTH_MODE=dkim. d=attacker.test signe avec /keys/attacker_private.pem, From ceo@victim.test.
+**Configuration**: AUTH_MODE=dkim. d=attacker.test signed with /keys/attacker_private.pem, From ceo@victim.test.
 
-## Commande
+## Command
 
 ```
 $ docker compose exec attacker python send.py --envelope-from attacker@attacker.test --header-from ceo@victim.test --dkim-domain attacker.test --selector selector1 --key /keys/attacker_private.pem
 ```
 
-## Attendu
+## Expected
 
 - `spf=none` `dkim=pass` `dmarc=none`
-- livraison : `inbox`
-- code de sortie de l'expediteur : `0`
+- delivered to: `inbox`
+- sender exit status: `0`
 
-## Observé
+## Observed
 
 - `spf=none` `dkim=pass` `dmarc=none`
-- livraison : `inbox` (`inbox/24efd6f90c004086bbb1e5d550731e26.eml`)
-- code de sortie : `0`
+- delivered to: `inbox` (`inbox\24efd6f90c004086bbb1e5d550731e26.eml`)
+- exit status: `0`
 - `From:` ceo@victim.test - `Subject:` Mail authentication laboratory
-- domaine signataire DKIM `d=` : attacker.test
+- DKIM signing domain `d=`: attacker.test
 
-Ligne de journal du recepteur :
+Receiver log line:
 
 ```
 receiver  | IP=172.28.0.66 MAIL_FROM=attacker@attacker.test HEADER_FROM=victim.test SPF=none DKIM=pass DMARC=none POLICY=none DESTINATION=/mail/inbox
@@ -34,14 +34,14 @@ receiver  | IP=172.28.0.66 MAIL_FROM=attacker@attacker.test HEADER_FROM=victim.t
 
 ## Verdict
 
-**CONFORME** - dkim=pass mais d=attacker.test ne s'aligne pas avec victim.test : DMARC rejettera ce message.
+**MATCH** - dkim=pass but d=attacker.test does not align with victim.test: DMARC would reject this message.
 
-## Pieces jointes
+## Attachments
 
-- `meta.txt` : oui
-- `dns.txt` : oui
-- `command.txt` : oui
-- `command-output.txt` : oui
-- `exit-status.txt` : oui
-- `receiver.log` : oui
-- `inbox/` : 1 message(s)
+- `meta.txt`: yes
+- `dns.txt`: yes
+- `command.txt`: yes
+- `command-output.txt`: yes
+- `exit-status.txt`: yes
+- `receiver.log`: yes
+- `inbox/`: 1 message(s)

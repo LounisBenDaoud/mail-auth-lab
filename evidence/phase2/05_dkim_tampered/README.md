@@ -1,32 +1,32 @@
-# 05 Dkim Tampered
+# Body modified after signing
 
-**Titre** : Corps modifie apres signature
+Scenario: `05_dkim_tampered`
 
-**Objectif** : Montrer que toute modification du corps invalide la signature (hash du corps).
+**Objective**: Show that any change to the body invalidates the signature (the body hash).
 
-**Configuration** : AUTH_MODE=dkim. Le corps est signe puis remplace par --tamper avant l'envoi.
+**Configuration**: AUTH_MODE=dkim. The body is signed, then replaced by --tamper before sending.
 
-## Commande
+## Command
 
 ```
 $ docker compose exec legit python send.py --envelope-from alice@victim.test --header-from alice@victim.test --dkim-domain victim.test --selector selector1 --key /keys/victim_private.pem --tamper
 ```
 
-## Attendu
+## Expected
 
 - `spf=none` `dkim=fail` `dmarc=none`
-- livraison : `inbox`
-- code de sortie de l'expediteur : `0`
+- delivered to: `inbox`
+- sender exit status: `0`
 
-## Observé
+## Observed
 
 - `spf=none` `dkim=fail` `dmarc=none`
-- livraison : `inbox` (`inbox/c65076f0c5384c1ebfedba174d640c36.eml`)
-- code de sortie : `0`
+- delivered to: `inbox` (`inbox\c65076f0c5384c1ebfedba174d640c36.eml`)
+- exit status: `0`
 - `From:` alice@victim.test - `Subject:` Mail authentication laboratory
-- domaine signataire DKIM `d=` : victim.test
+- DKIM signing domain `d=`: victim.test
 
-Ligne de journal du recepteur :
+Receiver log line:
 
 ```
 receiver  | IP=172.28.0.10 MAIL_FROM=alice@victim.test HEADER_FROM=victim.test SPF=none DKIM=fail DMARC=none POLICY=none DESTINATION=/mail/inbox
@@ -34,14 +34,14 @@ receiver  | IP=172.28.0.10 MAIL_FROM=alice@victim.test HEADER_FROM=victim.test S
 
 ## Verdict
 
-**CONFORME** - dkim=fail alors que le domaine signataire est correct : seul le hash du corps differe.
+**MATCH** - dkim=fail although the signing domain is correct: only the body hash differs.
 
-## Pieces jointes
+## Attachments
 
-- `meta.txt` : oui
-- `dns.txt` : oui
-- `command.txt` : oui
-- `command-output.txt` : oui
-- `exit-status.txt` : oui
-- `receiver.log` : oui
-- `inbox/` : 1 message(s)
+- `meta.txt`: yes
+- `dns.txt`: yes
+- `command.txt`: yes
+- `command-output.txt`: yes
+- `exit-status.txt`: yes
+- `receiver.log`: yes
+- `inbox/`: 1 message(s)

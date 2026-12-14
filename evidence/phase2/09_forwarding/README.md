@@ -1,32 +1,32 @@
-# 09 Forwarding
+# Forwarding through a relay
 
-**Titre** : Transfert (forwarding)
+Scenario: `09_forwarding`
 
-**Objectif** : Montrer que le transfert casse SPF mais preserve DKIM.
+**Objective**: Show that forwarding breaks SPF but preserves DKIM.
 
-**Configuration** : AUTH_MODE=dmarc, p=reject. legit -> forwarder 172.28.0.20 -> receiver.
+**Configuration**: AUTH_MODE=dmarc, p=reject. legit -> forwarder 172.28.0.20 -> receiver.
 
-## Commande
+## Command
 
 ```
 $ docker compose exec legit python send.py --envelope-from alice@victim.test --header-from alice@victim.test --dkim-domain victim.test --selector selector1 --key /keys/victim_private.pem --via 172.28.0.20
 ```
 
-## Attendu
+## Expected
 
 - `spf=fail` `dkim=pass` `dmarc=pass`
-- livraison : `inbox`
-- code de sortie de l'expediteur : `0`
+- delivered to: `inbox`
+- sender exit status: `0`
 
-## Observé
+## Observed
 
 - `spf=fail` `dkim=pass` `dmarc=pass`
-- livraison : `inbox` (`inbox/24b454c3b4ed41359e399c1abca84e40.eml`)
-- code de sortie : `0`
+- delivered to: `inbox` (`inbox\24b454c3b4ed41359e399c1abca84e40.eml`)
+- exit status: `0`
 - `From:` alice@victim.test - `Subject:` Mail authentication laboratory
-- domaine signataire DKIM `d=` : victim.test
+- DKIM signing domain `d=`: victim.test
 
-Ligne de journal du recepteur :
+Receiver log line:
 
 ```
 receiver  | IP=172.28.0.20 MAIL_FROM=alice@victim.test HEADER_FROM=victim.test SPF=fail DKIM=pass DMARC=pass POLICY=reject DESTINATION=/mail/inbox
@@ -34,14 +34,14 @@ receiver  | IP=172.28.0.20 MAIL_FROM=alice@victim.test HEADER_FROM=victim.test S
 
 ## Verdict
 
-**CONFORME** - spf=fail car le recepteur voit l'IP du forwarder, dkim=pass car le contenu signe n'a pas change, dmarc=pass par alignement DKIM.
+**MATCH** - spf=fail because the receiver sees the forwarder's IP, dkim=pass because the signed content did not change, dmarc=pass by DKIM alignment.
 
-## Pieces jointes
+## Attachments
 
-- `meta.txt` : oui
-- `dns.txt` : oui
-- `command.txt` : oui
-- `command-output.txt` : oui
-- `exit-status.txt` : oui
-- `receiver.log` : oui
-- `inbox/` : 1 message(s)
+- `meta.txt`: yes
+- `dns.txt`: yes
+- `command.txt`: yes
+- `command-output.txt`: yes
+- `exit-status.txt`: yes
+- `receiver.log`: yes
+- `inbox/`: 1 message(s)

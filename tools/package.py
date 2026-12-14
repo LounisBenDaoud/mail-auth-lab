@@ -9,7 +9,7 @@ Checks, for every scenario folder:
   * the .eml kept by the receiver still carries Authentication-Results.
 
 Then writes:
-  livrables/preuves_laboratoire.zip   (the whole evidence tree)
+  deliverables/evidence_bundle.zip   (the whole evidence tree)
 
 Exit status 1 if something is missing.
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EVIDENCE = ROOT / "evidence" / "phase2"
-OUT = ROOT / "livrables"
+OUT = ROOT / "deliverables"
 
 SCENARIOS = [
     "01_no_protection", "02_spf_fail", "03_spf_pass_spoofed",
@@ -42,7 +42,7 @@ def main() -> int:
     for name in SCENARIOS:
         folder = EVIDENCE / name
         if not folder.is_dir():
-            problems.append(f"{name}: dossier absent")
+            problems.append(f"{name}: directory missing")
             print(f"  [MISSING] {name}")
             continue
 
@@ -53,15 +53,15 @@ def main() -> int:
 
         marks = []
         if missing:
-            marks.append("pieces: " + ", ".join(missing))
+            marks.append("artifacts missing: " + ", ".join(missing))
         if not eml:
-            marks.append("aucun .eml")
+            marks.append("no .eml")
         if not readme.exists():
-            marks.append("README.md absent")
+            marks.append("README.md missing")
         else:
             text = readme.read_text(encoding="utf-8", errors="replace")
             if "Authentication-Results" not in text and "spf=" not in text:
-                marks.append("README sans resultat d'authentification")
+                marks.append("README without an authentication result")
 
         if marks:
             problems.append(f"{name}: " + " ; ".join(marks))
@@ -70,9 +70,9 @@ def main() -> int:
             print(f"  [OK]      {name}")
 
     # ------------------------------------------------------------- zip
-    # Delegate to the single source of truth: it stages the configuration and
-    # the real-world captures alongside the 12 scenarios, writes the index,
-    # and zips the whole evidence/ tree.
+    # Delegate to the single source of truth: it stages the configuration
+    # alongside the 12 scenarios, writes the index, and zips the whole
+    # evidence/ tree.
     print("\n=== Evidence bundle ===")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import build_evidence_bundle
@@ -80,12 +80,12 @@ def main() -> int:
 
     print("\n=== Verdict ===")
     if problems:
-        print(f"{len(problems)} probleme(s) :")
+        print(f"{len(problems)} problem(s):")
         for problem in problems:
             print(f"  - {problem}")
         return 1
 
-    print("Dossier complet : 12 captures + README + archive ZIP.")
+    print("Everything present: 12 captures + README + evidence archive.")
     return 0
 
 

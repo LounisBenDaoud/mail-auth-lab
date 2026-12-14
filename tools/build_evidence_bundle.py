@@ -1,25 +1,21 @@
 #!/usr/bin/env python3
-"""Assemble the complete evidence bundle required by the assignment.
+"""Assemble the complete evidence bundle: configuration and 12 scenarios.
 
-The brief asks for "un dossier de preuves : configurations et captures par
-scénario". A bare set of .eml files does not answer that, so this script
-stages three things under evidence/ and zips the lot:
+A bare set of .eml files does not make a usable evidence folder, so this
+script stages two things under evidence/ and zips the lot:
 
     evidence/phase2/          12 scenarios: command, DNS, output, exit status,
                               receiver log, delivered .eml, README
-    evidence/phase3/          real-world captures (Gmail, Mail-tester, dmarcian)
-                              plus the public DNS lookup output
     evidence/configuration/   the laboratory itself: compose file, sources,
                               DNS zones, .env, runner scripts
 
-and writes evidence/README.md as the index a grader reads first.
+and writes evidence/README.md as the index a reader opens first.
 
     python3 tools/build_evidence_bundle.py
 """
 
 from __future__ import annotations
 
-import re
 import shutil
 import sys
 import zipfile
@@ -27,8 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EVIDENCE = ROOT / "evidence"
-OUT = ROOT / "livrables"
-ZIP_NAME = "preuves_laboratoire.zip"
+OUT = ROOT / "deliverables"
+ZIP_NAME = "evidence_bundle.zip"
 
 CONFIG_FILES = [
     "docker-compose.yml",
@@ -46,17 +42,17 @@ CONFIG_FILES = [
 ]
 
 SCENARIOS = [
-    ("01_no_protection", "Aucune protection, From falsifie",
+    ("01_no_protection", "No protection, spoofed From",
      "none", "none", "none", "inbox"),
-    ("02_spf_fail", "Echec SPF",
+    ("02_spf_fail", "SPF failure",
      "fail", "none", "none", "inbox"),
-    ("03_spf_pass_spoofed", "SPF reussi, From usurpe",
+    ("03_spf_pass_spoofed", "SPF pass with a spoofed From",
      "pass", "none", "none", "inbox"),
-    ("04_valid_dkim", "Signature DKIM valide",
+    ("04_valid_dkim", "Valid DKIM signature",
      "none", "pass", "none", "inbox"),
-    ("05_dkim_tampered", "Corps modifie apres signature",
+    ("05_dkim_tampered", "Body modified after signing",
      "none", "fail", "none", "inbox"),
-    ("06_attacker_dkim", "DKIM valide signe par l'attaquant",
+    ("06_attacker_dkim", "Valid DKIM signed by the attacker",
      "none", "pass", "none", "inbox"),
     ("07a_dmarc_none", "DMARC p=none",
      "pass", "pass", "fail", "inbox"),
@@ -64,11 +60,11 @@ SCENARIOS = [
      "pass", "pass", "fail", "quarantine"),
     ("07c_dmarc_reject", "DMARC p=reject",
      "pass", "pass", "fail", "rejected"),
-    ("08_replay", "Rejeu d'un message signe",
+    ("08_replay", "Replay of a signed message",
      "fail", "pass", "pass", "inbox"),
-    ("09_forwarding", "Transfert via forwarder",
+    ("09_forwarding", "Forwarding through a relay",
      "fail", "pass", "pass", "inbox"),
-    ("10_all_correct", "Configuration entierement correcte",
+    ("10_all_correct", "Fully correct configuration",
      "pass", "pass", "pass", "inbox"),
 ]
 
@@ -78,6 +74,7 @@ def stage_configuration() -> int:
     target = EVIDENCE / "configuration"
     if target.exists():
         shutil.rmtree(target)
+
     copied = 0
     for relative in CONFIG_FILES:
         source = ROOT / relative
@@ -89,48 +86,23 @@ def stage_configuration() -> int:
         shutil.copy2(source, destination)
         copied += 1
 
-    (target / "LISEZ-MOI.md").write_text(
-        "# Configuration du laboratoire\n\n"
-        "Copie exacte des fichiers qui definissent l'environnement, au moment\n"
-        "de l'execution des scenarios.\n\n"
-        "| Fichier | Role |\n|---|---|\n"
-        "| `docker-compose.yml` | cinq conteneurs, reseau 172.28.0.0/24, volumes |\n"
-        "| `.env` | mode d'authentification actif (`AUTH_MODE`) |\n"
-        "| `dns/zones/*.db` | enregistrements SPF, DKIM et DMARC des deux domaines |\n"
-        "| `dns/Corefile` | serveur CoreDNS faisant autorite pour les deux zones |\n"
-        "| `app/receiver.py` | recepteur SMTP : SPF, DKIM, alignement DMARC, politique |\n"
-        "| `app/send.py` | emetteur : enveloppe, From, signature DKIM, `--tamper`, `--replay` |\n"
-        "| `app/forwarder.py` | relais SMTP utilise par le scenario 9 |\n"
-        "| `run_all.sh` | enchaine les douze captures, gere `.env` et le serial SOA |\n"
-        "| `capture.sh` | collecte les preuves d'un scenario |\n",
+    (target / "README.md").write_text(
+        "# Laboratory configuration\n\n"
+        "Exact copy of the files that define the experimental environment,\n"
+        "as they were when the scenarios ran.\n\n"
+        "| File | Role |\n|---|---|\n"
+        "| `docker-compose.yml` | five containers, 172.28.0.0/24 network, volumes |\n"
+        "| `.env` | active authentication mode (`AUTH_MODE`) |\n"
+        "| `dns/zones/*.db` | SPF, DKIM and DMARC records for both domains |\n"
+        "| `dns/Corefile` | CoreDNS authoritative for both zones |\n"
+        "| `app/receiver.py` | SMTP receiver: SPF, DKIM, DMARC alignment, policy |\n"
+        "| `app/send.py` | sender: envelope, From, DKIM signature, `--tamper`, `--replay` |\n"
+        "| `app/forwarder.py` | SMTP relay used by scenario 9 |\n"
+        "| `run_all.sh` | runs the twelve captures, manages `.env` and the SOA serial |\n"
+        "| `capture.sh` | collects the evidence of one scenario |\n",
         encoding="utf-8",
     )
     return copied
-
-
-def stage_phase3() -> int:
-    """Copy the real-world captures next to the lab evidence."""
-    source = ROOT / "phase3"
-    target = EVIDENCE / "phase3"
-    if target.exists():
-        shutil.rmtree(target)
-    target.mkdir(parents=True, exist_ok=True)
-
-    count = 0
-    for name in ("README.md", "dns_lookups.txt"):
-        if (source / name).exists():
-            shutil.copy2(source / name, target / name)
-            count += 1
-
-    captures = source / "captures"
-    if captures.is_dir():
-        (target / "captures").mkdir(exist_ok=True)
-        for image in sorted(captures.glob("*.png")):
-            if image.name.endswith("_trim.png"):
-                continue
-            shutil.copy2(image, target / "captures" / image.name)
-            count += 1
-    return count
 
 
 def write_index() -> None:
@@ -139,54 +111,53 @@ def write_index() -> None:
         status = "OK  "
         folder_path = EVIDENCE / "phase2" / name
         if not folder_path.is_dir():
-            status = "MANQUANT"
+            status = "MISSING"
         rows.append(f"| `{name}` | {title} | `{spf}` | `{dkim}` | `{dmarc}` "
                     f"| `{folder}` | {status} |")
 
-    index = f"""# Dossier de preuves — laboratoire SPF, DKIM et DMARC
+    index = f"""# Evidence bundle — SPF, DKIM and DMARC laboratory
 
-Ce dossier accompagne le rapport `Rapport_lab_authentification.pdf`.
+This folder is the evidence trail for the laboratory: what the environment
+was, what each scenario did, and what the receiver delivered.
 
-## 1. Configuration du laboratoire — `configuration/`
+## 1. Laboratory configuration — `configuration/`
 
-Les fichiers qui definissent l'environnement experimental (voir
-`configuration/LISEZ-MOI.md`) : `docker-compose.yml`, le fichier `.env` qui
-selectionne le mode d'authentification, les zones DNS (`SPF`, `DKIM`, `DMARC`),
-le recepteur, l'emetteur, le relais et les scripts de capture.
+The files that define the experimental environment (see
+`configuration/README.md`): `docker-compose.yml`, the `.env` file that selects
+the authentication mode, the DNS zones (SPF, DKIM, DMARC), the receiver, the
+sender, the relay and the capture scripts.
 
 ## 2. Scenarios — `phase2/`
 
-Douze dossiers, un par scenario. Chacun contient :
+Twelve folders, one per scenario. Each one contains:
 
-| Fichier | Contenu |
+| File | Content |
 |---|---|
-| `meta.txt` | scenario, horodatage, `AUTH_MODE` lu par le conteneur, politique DMARC, serial SOA |
-| `command.txt` | la commande exacte executee |
-| `command-output.txt` | sa sortie, y compris le refus `550` du scenario 7c |
-| `exit-status.txt` | code de sortie de l'emetteur (`1` pour 7c) |
-| `dns.txt` | les enregistrements SPF, DKIM et DMARC au moment du test |
-| `receiver.log` | uniquement les lignes produites par ce scenario |
-| `inbox/`, `quarantine/`, `rejected/` | le message tel que livre, avec son en-tete `Authentication-Results` |
-| `README.md` | attendu vs observe, verdict et interpretation |
+| `meta.txt` | scenario, timestamp, `AUTH_MODE` read by the container, DMARC policy, SOA serial |
+| `command.txt` | the exact command that was run |
+| `command-output.txt` | its output, including the `550` refusal of scenario 7c |
+| `exit-status.txt` | exit status of the sender (`1` for 7c) |
+| `dns.txt` | the SPF, DKIM and DMARC records at the time of the test |
+| `receiver.log` | only the lines produced by this scenario |
+| `inbox/`, `quarantine/`, `rejected/` | the message as delivered, with its `Authentication-Results` header |
+| `README.md` | expected vs observed, verdict and interpretation |
 
-| Scenario | Intitule | SPF | DKIM | DMARC | Livraison | Dossier |
+| Scenario | Title | SPF | DKIM | DMARC | Delivered to | Folder |
 |---|---|---|---|---|---|---|
 {chr(10).join(rows)}
 
-Synthese : `phase2/RESULTS.md`.
+Summary: `phase2/RESULTS.md`.
 
-## 3. Verification hors-ligne — `phase2/preflight_*.txt`
+## 3. Offline verification — `phase2/preflight_*.txt`
 
-`preflight_before_fix.txt` montre ce que produisait la configuration initiale
-(cles DKIM publiees erronees : huit scenarios en echec) et
-`preflight_after_fix.txt` la configuration corrigee. Utile pour la section
-« erreurs corrigees » du rapport.
+`preflight_before_fix.txt` shows what the original configuration produced
+(wrong DKIM keys published: eight scenarios failing) and
+`preflight_after_fix.txt` the corrected configuration.
 
-## 4. Verifications reelles — `phase3/`
+## 4. Real-world checks — `../phase3/`
 
-`dns_lookups.txt` (enregistrements SPF et DMARC de trois domaines publics) et
-`captures/` : Gmail « Afficher l'original », rapport Mail-tester, inspecteur
-DMARC de dmarcian.
+`dns_lookups.txt` holds the SPF, DKIM and DMARC records of three public
+domains, produced by `../phase3/lookup_public_dns.sh`.
 """
     (EVIDENCE / "README.md").write_text(index, encoding="utf-8")
 
@@ -204,9 +175,7 @@ def build_zip() -> Path:
 def main() -> int:
     print("=== Assembling evidence bundle ===")
     config = stage_configuration()
-    print(f"  configuration: {config} fichiers")
-    phase3 = stage_phase3()
-    print(f"  phase3: {phase3} fichiers")
+    print(f"  configuration: {config} files")
     write_index()
     print("  index: evidence/README.md")
 
@@ -217,10 +186,10 @@ def main() -> int:
         names = bundle.namelist()
     scenarios = {name.split("/")[2] for name in names
                  if name.startswith("evidence/phase2/") and "/" in name[17:]}
-    print(f"\n{archive.relative_to(ROOT)} — {size:.0f} Ko, {len(names)} fichiers")
+    print(f"\n{archive.relative_to(ROOT)} - {size:.0f} KB, {len(names)} files")
     print(f"  scenarios    : {len(scenarios)}")
-    print(f"  configuration: {sum(1 for n in names if n.startswith('evidence/configuration/'))} fichiers")
-    print(f"  phase3       : {sum(1 for n in names if n.startswith('evidence/phase3/'))} fichiers")
+    print(f"  configuration: "
+          f"{sum(1 for n in names if n.startswith('evidence/configuration/'))} files")
     return 0
 
 

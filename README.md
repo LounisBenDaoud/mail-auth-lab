@@ -1,88 +1,148 @@
-# Laboratoire d'authentification du courrier électronique
+# Mail authentication laboratory — SPF, DKIM and DMARC
 
-**SPF — DKIM — DMARC : douze scénarios d'usurpation et de défense, dans un laboratoire isolé sous Docker.**
+Twelve attack and defence scenarios on a five-container Docker lab: what SPF,
+DKIM and DMARC each prove on their own, where each one fails, and what a
+published policy actually changes.
 
-Le laboratoire rejoue des scénarios d'usurpation d'expéditeur (usurpation, BEC,
-rejeu, transfert) sur cinq conteneurs isolés et collecte pour chacun la trace
-complète : commande exécutée, enregistrements DNS, sortie du récepteur, code de
-retour et messages livrés.
+Everything is local — the lab runs its own authoritative DNS server for two
+domains (`victim.test`, `attacker.test`), a legitimate sender, an attacker, a
+forwarding relay and a receiver that applies the checks. Every scenario is
+captured with its command, the DNS records at the time, the receiver log, the
+exit status and the delivered `.eml`; see [evidence/](evidence/).
 
-Projet académique — filière Sécurité IT et Confiance Numérique (S3), 2026/2027.
-Le rapport et les livrables remis ne font pas partie de ce dépôt.
+## Architecture
 
-## Contenu du dépôt
+```mermaid
+flowchart LR
+    subgraph lab["Isolated Docker network — 172.28.0.0/24"]
+        attacker["attacker<br/>172.28.0.66<br/>spoofs the From header"]
+        legit["legit<br/>172.28.0.10<br/>legitimate sender"]
+        relay["forwarder<br/>172.28.0.20"]
+        resolver["dns — CoreDNS<br/>172.28.0.2<br/>victim.test, attacker.test"]
+        receiver["receiver<br/>172.28.0.30<br/>SPF / DKIM / DMARC"]
+    end
 
-| Dossier / fichier | Rôle |
-|---|---|
-| `app/` | émetteur (`send.py`), récepteur SPF/DKIM/DMARC (`receiver.py`), relais (`forwarder.py`), image Docker |
-| `dns/` | CoreDNS (`Corefile`) et les zones `victim.test` / `attacker.test` (SPF, DKIM, DMARC) |
-| `keys/` | clés DKIM des deux domaines — **non versionnées** (voir ci-dessous) |
-| `mail/` | spool de courrier : originaux signés (scénario 8) et messages livrés — **non versionné** |
-| `docker-compose.yml`, `.env` | les 5 conteneurs, le réseau 172.28.0.0/24 et le mode d'authentification |
-| `run_all.sh` | enchaîne les 12 scénarios (gestion de `.env`, de la politique DMARC et du serial SOA) |
-| `capture.sh` | capture l'épreuve d'un seul scénario dans `evidence/phase2/` |
-| `tools/` | vérification hors-ligne, synthèse des scénarios, paquet de preuves |
-| `evidence/` | dossier de preuves : configuration, 12 scénarios, vérifications réelles |
-| `phase3/` | vérifications en conditions réelles (Gmail, Mail-tester, dmarcian) |
+    legit -->|"SMTP :2525"| receiver
+    attacker -->|"SMTP :2525"| receiver
+    legit --> relay
+    relay --> receiver
+    legit -.-> resolver
+    attacker -.-> resolver
+    receiver -.-> resolver
+    receiver --> store["mail/inbox, quarantine or rejected"]
+```
 
-## Prérequis
+`legit` and `attacker` run the same image and the same `send.py`; only the
+source IP, the envelope sender and the signing key differ. `receiver` resolves
+every name through the lab's own CoreDNS, so the DNS answers are part of the
+experiment rather than the internet.
 
-* Docker Desktop (ou tout moteur Compose v2)
-* `bash` (Git Bash convient sous Windows)
-* Python 3 pour `tools/`
+## The twelve scenarios
 
-## Lancer le laboratoire
+| Scenario | What it shows | SPF | DKIM | DMARC | Delivered to |
+|---|---|---|---|---|---|
+| `01_no_protection` | SMTP accepts a spoofed `From` when nothing is checked | none | none | none | inbox |
+| `02_spf_fail` | SPF spots an unauthorised sending IP | fail | none | none | inbox |
+| `03_spf_pass_spoofed` | a valid SPF result says nothing about the visible `From` | pass | none | none | inbox |
+| `04_valid_dkim` | a nominal end-to-end DKIM verification | none | pass | none | inbox |
+| `05_dkim_tampered` | any change to the body breaks the signature | none | fail | none | inbox |
+| `06_attacker_dkim` | a valid signature authenticates only the signing domain | none | pass | none | inbox |
+| `07a_dmarc_none` | `p=none` monitors and still delivers | pass | pass | fail | inbox |
+| `07b_dmarc_quarantine` | `p=quarantine` isolates the message | pass | pass | fail | quarantine |
+| `07c_dmarc_reject` | `p=reject` refuses the message at SMTP time | pass | pass | fail | rejected |
+| `08_replay` | DKIM does not stop a replay of a signed message | fail | pass | pass | inbox |
+| `09_forwarding` | forwarding breaks SPF and preserves DKIM | fail | pass | pass | inbox |
+| `10_all_correct` | an authenticated, aligned message passes a `reject` policy | pass | pass | pass | inbox |
+
+`07c` is the only scenario where the sender exits non-zero: the receiver
+answers `550 5.7.1 DMARC policy rejection`. The full comparison table is
+generated into [evidence/phase2/RESULTS.md](evidence/phase2/RESULTS.md), and
+each scenario folder explains expected vs observed.
+
+## Quick start
+
+Requirements: Docker Desktop (Compose v2), `bash` (Git Bash on Windows),
+Python 3 and `openssl` on `PATH`.
 
 ```bash
+git clone https://github.com/<you>/mail-auth-lab.git
+cd mail-auth-lab
+
+python3 tools/gen_keys.py      # keys/ is gitignored; this creates them and
+                               # publishes p= in both DNS zones
 docker compose up -d --build
-./run_all.sh        # 12 scénarios, 5 à 10 minutes
+./run_all.sh                   # the twelve captures, 5 to 10 minutes
 ```
 
-Le mode d'authentification du récepteur se lit dans `.env` (`AUTH_MODE`).
-`run_all.sh` l'écrit pour chaque scénario, recrée le conteneur quand le mode
-change, met à jour la politique DMARC et le serial SOA, puis redémarre CoreDNS.
+What each step does:
 
-Pour capturer un scénario à la fois :
+| Command | Effect |
+|---|---|
+| `python3 tools/gen_keys.py` | generates the two RSA keypairs, rewrites `selector1._domainkey` in both zones and bumps the SOA serial |
+| `docker compose up -d --build` | builds the app image and starts `dns`, `legit`, `forwarder`, `receiver` and `attacker` |
+| `./run_all.sh` | writes `AUTH_MODE` into `.env`, recreates the receiver when it changes, rewrites the DMARC policy and serial, restarts CoreDNS, then captures every scenario |
+| `./capture.sh <name> <command>` | captures one scenario on its own |
+| `python3 tools/preflight.py` | offline check of the zones, the keys and the decision logic — no Docker needed |
+
+`run_all.sh` also accepts `--from 7` to resume from a scenario and `--dry` to
+print the plan.
+
+## Receiver modes
+
+`AUTH_MODE` decides what the receiver does with each message:
+
+| Mode | Checks run | Rejects? |
+|---|---|---|
+| `none` | nothing | no |
+| `spf` | SPF | no — the result is recorded |
+| `dkim` | DKIM | no — the result is recorded |
+| `dmarc` | SPF and DKIM, plus alignment with `From` | yes, according to the published policy |
+
+Only `dmarc` applies the policy, which is what separates 7a, 7b and 7c from
+each other. Alignment means the envelope domain (SPF) or the DKIM `d=` domain
+must equal the visible `From` domain.
+
+## Project layout
+
+| Path | Role |
+|---|---|
+| `app/` | `send.py` (sender), `receiver.py` (SPF/DKIM/DMARC checks and policy), `forwarder.py` (relay), Dockerfile, pinned requirements |
+| `dns/` | CoreDNS `Corefile` and the `victim.test` / `attacker.test` zones |
+| `keys/` | DKIM keys — **not committed**, generated by `tools/gen_keys.py` |
+| `mail/` | runtime spool: signed originals and delivered messages — **not committed** |
+| `docker-compose.yml`, `.env` | the five containers, the 172.28.0.0/24 network, the active `AUTH_MODE` |
+| `run_all.sh`, `capture.sh` | run the twelve scenarios / capture one |
+| `tools/` | key generation, offline preflight, summary, evidence packaging |
+| `evidence/` | configuration snapshot, twelve scenario folders, offline preflight logs |
+| `phase3/` | real-world DNS lookups of public domains |
+
+## Offline checks and packaging
 
 ```bash
-./capture.sh <nom_du_scénario> <commande>
+python3 tools/preflight.py              # records, keys, decision logic, expected table
+python3 tools/summarize.py              # regenerates RESULTS.md and each scenario README
+python3 tools/build_evidence_bundle.py  # refreshes the configuration snapshot and zips evidence/
+python3 tools/package.py                # verifies everything and writes deliverables/evidence_bundle.zip
 ```
 
-## Clés du laboratoire
+`preflight.py` is the one to run after any change: it parses the zones,
+checks that each published `p=` really is the public half of the key the
+scenario signs with (by making and verifying a signature), and replays the
+receiver's decision logic for all twelve scenarios.
 
-`keys/` n'est pas versionné : ce sont des clés privées, même de laboratoire. Les
-enregistrements publiés dans les zones DNS figurent dans
-`evidence/configuration/dns/zones/`.
+## Corrections made while building the lab
 
-Régénérer un couple de clés (et republier la valeur `p=` dans la zone
-correspondante) :
+The first full run failed in eight scenarios with `dkim=fail`: the `p=` values
+in the zones were the wrong keys. Both states are kept for comparison in
+`evidence/phase2/preflight_before_fix.txt` and `preflight_after_fix.txt`.
 
-```bash
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/victim_private.pem
-openssl rsa -in keys/victim_private.pem -pubout -out keys/victim_public.pem
-openssl rsa -in keys/victim_private.pem -pubout -outform DER | base64 -w0
-```
+- DKIM keys republished in the SPKI format RFC 6376 expects, and checked by `tools/preflight.py`
+- the `./mail` volume mounted on `legit`: without it the signed originals never reached the host, so the replay of scenario 8 was impossible
+- `send.py` exits with status 1 when the receiver refuses (scenario 7c) and saves the original before sending
+- `capture.sh` keeps only the receiver log lines produced by the current scenario
+- Git Bash compatibility (`MSYS_NO_PATHCONV=1`) and DMARC rewriting without Python
+- `tools/set_dmarc.py`: a 10-digit SOA serial and correct policy rewriting
+- `get_dkim_txt()` accepts both `bytes` and `str` names from dkimpy
 
-## Vérifier et reconstruire
-
-```bash
-python tools/preflight.py               # hors-ligne : clés, zones, décision DMARC
-python tools/summarize.py               # tableaux attendu/observé et README par scénario
-python tools/build_evidence_bundle.py   # index et archive des preuves
-python tools/package.py                 # vérifie l'ensemble et écrit livrables/
-```
-
-## Corrections apportées au laboratoire
-
-Avant correction, les clés DKIM publiées dans les zones DNS ne correspondaient
-pas aux clés de signature : huit scénarios échouaient (`dkim=fail`). Les deux
-états sont conservés dans `evidence/phase2/preflight_before_fix.txt` et
-`preflight_after_fix.txt`.
-
-* clés DKIM republiées au bon format SPKI (RFC 6376), vérifiées par `tools/preflight.py`
-* volume `./mail` monté sur `legit` : sans lui, le rejeu du scénario 8 était impossible
-* `send.py` retourne 1 quand le récepteur refuse (scénario 7c) et sauvegarde l'original avant l'envoi
-* `capture.sh` n'enregistre que les lignes de journal produites par le scénario courant
-* compatibilité Git Bash (`MSYS_NO_PATHCONV=1`) et réécriture des politiques DMARC sans Python
-* `tools/set_dmarc.py` : serial SOA à 10 chiffres et politique DMARC réécrite correctement
-* récepteur : `get_dkim_txt()` accepte les noms `bytes` et `str`
+The report and the artefacts that were handed in are not part of this
+repository.

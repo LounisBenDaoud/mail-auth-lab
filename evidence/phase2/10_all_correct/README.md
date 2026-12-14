@@ -1,32 +1,32 @@
-# 10 All Correct
+# Fully correct configuration
 
-**Titre** : Configuration entièrement correcte
+Scenario: `10_all_correct`
 
-**Objectif** : Montrer qu'un message authentifie et aligne passe malgre une politique p=reject.
+**Objective**: Show that an authenticated and aligned message passes despite a p=reject policy.
 
-**Configuration** : AUTH_MODE=dmarc, p=reject, SPF ip4:172.28.0.10, cle DKIM publiee correctement.
+**Configuration**: AUTH_MODE=dmarc, p=reject, SPF ip4:172.28.0.10, DKIM key published correctly.
 
-## Commande
+## Command
 
 ```
 $ docker compose exec legit python send.py --envelope-from alice@victim.test --header-from alice@victim.test --dkim-domain victim.test --selector selector1 --key /keys/victim_private.pem
 ```
 
-## Attendu
+## Expected
 
 - `spf=pass` `dkim=pass` `dmarc=pass`
-- livraison : `inbox`
-- code de sortie de l'expediteur : `0`
+- delivered to: `inbox`
+- sender exit status: `0`
 
-## Observé
+## Observed
 
 - `spf=pass` `dkim=pass` `dmarc=pass`
-- livraison : `inbox` (`inbox/0248c789cd2141188d55b2c8ce432d05.eml`)
-- code de sortie : `0`
+- delivered to: `inbox` (`inbox\0248c789cd2141188d55b2c8ce432d05.eml`)
+- exit status: `0`
 - `From:` alice@victim.test - `Subject:` Mail authentication laboratory
-- domaine signataire DKIM `d=` : victim.test
+- DKIM signing domain `d=`: victim.test
 
-Ligne de journal du recepteur :
+Receiver log line:
 
 ```
 receiver  | IP=172.28.0.10 MAIL_FROM=alice@victim.test HEADER_FROM=victim.test SPF=pass DKIM=pass DMARC=pass POLICY=reject DESTINATION=/mail/inbox
@@ -34,14 +34,14 @@ receiver  | IP=172.28.0.10 MAIL_FROM=alice@victim.test HEADER_FROM=victim.test S
 
 ## Verdict
 
-**CONFORME** - spf=pass, dkim=pass, dmarc=pass, livraison en inbox.
+**MATCH** - spf=pass, dkim=pass, dmarc=pass, delivered to the inbox.
 
-## Pieces jointes
+## Attachments
 
-- `meta.txt` : oui
-- `dns.txt` : oui
-- `command.txt` : oui
-- `command-output.txt` : oui
-- `exit-status.txt` : oui
-- `receiver.log` : oui
-- `inbox/` : 1 message(s)
+- `meta.txt`: yes
+- `dns.txt`: yes
+- `command.txt`: yes
+- `command-output.txt`: yes
+- `exit-status.txt`: yes
+- `receiver.log`: yes
+- `inbox/`: 1 message(s)

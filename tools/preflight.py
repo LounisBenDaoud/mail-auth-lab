@@ -12,7 +12,7 @@ What it does
   2. Checks the p= value is a SubjectPublicKeyInfo DER (RFC 6376) and that
      it verifies a signature made by the private key the scenario uses.
   3. Replays the receiver's decision logic (SPF -> alignment -> DMARC policy)
-     for all ten scenarios and compares with the expected results table.
+     for all twelve scenarios and compares with the expected results table.
 
     python3 tools/preflight.py
 """
