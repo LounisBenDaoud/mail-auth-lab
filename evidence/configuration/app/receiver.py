@@ -1,8 +1,7 @@
-
+import asyncio
 import os
-import re
 import uuid
-import email.utils
+
 from pathlib import Path
 from email import policy
 from email.parser import BytesParser
@@ -13,15 +12,23 @@ import dns.resolver
 
 from aiosmtpd.controller import Controller
 
+from auth import (
+    aligned,
+    decide,
+    dmarc_policy_from,
+    get_dkim_domain,
+    get_from_domain,
+)
+
 
 MODE = os.getenv("AUTH_MODE", "none").lower()
 
-INBOX = Path("/mail/inbox")
-QUARANTINE = Path("/mail/quarantine")
-REJECTED = Path("/mail/rejected")
-
-for folder in (INBOX, QUARANTINE, REJECTED):
-    folder.mkdir(parents=True, exist_ok=True)
+MAIL = Path("/mail")
+DESTINATIONS = {
+    "inbox": MAIL / "inbox",
+    "quarantine": MAIL / "quarantine",
+    "rejected": MAIL / "rejected",
+}
 
 
 def get_dns_txt(name):
@@ -41,49 +48,7 @@ def get_dkim_txt(name, timeout=5):
 
 
 def get_dmarc_policy(domain):
-    records = get_dns_txt(f"_dmarc.{domain}")
-
-    for record in records:
-        text = record.decode(errors="ignore")
-
-        if text.startswith("v=DMARC1"):
-            match = re.search(
-                r"(?:^|;)\s*p\s*=\s*(none|quarantine|reject)",
-                text,
-                re.I
-            )
-
-            if match:
-                return match.group(1).lower()
-
-    return "none"
-
-
-def get_from_domain(message):
-    address = email.utils.parseaddr(
-        message.get("From", "")
-    )[1]
-
-    return address.rsplit("@", 1)[-1].lower() if "@" in address else ""
-
-
-def aligned(domain1, domain2):
-    if not domain1 or not domain2:
-        return False
-
-    return domain1.lower().rstrip(".") == domain2.lower().rstrip(".")
-
-
-def get_dkim_domain(message):
-    signature = message.get("DKIM-Signature", "")
-
-    match = re.search(
-        r"(?:^|;)\s*d=([^;\s]+)",
-        signature,
-        re.I
-    )
-
-    return match.group(1).lower() if match else ""
+    return dmarc_policy_from(get_dns_txt(f"_dmarc.{domain}"))
 
 
 def check_spf(peer_ip, envelope_sender, helo):
@@ -140,7 +105,6 @@ class MailHandler:
 
         spf_result = "none"
         dkim_result = "none"
-        dmarc_result = "none"
 
         spf_alignment = False
         dkim_alignment = False
@@ -167,17 +131,18 @@ class MailHandler:
                 and aligned(dkim_domain, from_domain)
             )
 
-        dmarc_policy = "none"
+        dmarc_policy = (
+            get_dmarc_policy(from_domain) if MODE == "dmarc" else "none"
+        )
 
-        if MODE == "dmarc":
+        dmarc_result, destination_name, smtp_response = decide(
+            MODE,
+            spf_alignment,
+            dkim_alignment,
+            dmarc_policy,
+        )
 
-            dmarc_policy = get_dmarc_policy(from_domain)
-
-            dmarc_result = (
-                "pass"
-                if spf_alignment or dkim_alignment
-                else "fail"
-            )
+        destination = DESTINATIONS[destination_name]
 
         # Remove untrusted incoming Authentication-Results headers.
         while "Authentication-Results" in message:
@@ -194,18 +159,6 @@ class MailHandler:
         )
 
         output = message.as_bytes(policy=policy.SMTP)
-
-        destination = INBOX
-        smtp_response = "250 2.0.0 Message accepted"
-
-        if MODE == "dmarc" and dmarc_result == "fail":
-
-            if dmarc_policy == "quarantine":
-                destination = QUARANTINE
-
-            elif dmarc_policy == "reject":
-                destination = REJECTED
-                smtp_response = "550 5.7.1 DMARC policy rejection"
 
         filename = destination / f"{uuid.uuid4().hex}.eml"
         filename.write_bytes(output)
@@ -225,18 +178,25 @@ class MailHandler:
         return smtp_response
 
 
-controller = Controller(
-    MailHandler(),
-    hostname="0.0.0.0",
-    port=2525
-)
+def main() -> None:
+    for folder in DESTINATIONS.values():
+        folder.mkdir(parents=True, exist_ok=True)
 
-controller.start()
+    controller = Controller(
+        MailHandler(),
+        hostname="0.0.0.0",
+        port=2525
+    )
 
-print(f"Receiver started. AUTH_MODE={MODE}", flush=True)
+    controller.start()
 
-try:
-    import asyncio
-    asyncio.get_event_loop().run_forever()
-except KeyboardInterrupt:
-    controller.stop()
+    print(f"Receiver started. AUTH_MODE={MODE}", flush=True)
+
+    try:
+        asyncio.get_event_loop().run_forever()
+    except KeyboardInterrupt:
+        controller.stop()
+
+
+if __name__ == "__main__":
+    main()

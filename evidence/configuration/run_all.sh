@@ -12,6 +12,7 @@
 # Usage (Git Bash / WSL, from the project root):
 #     ./run_all.sh              run everything
 #     ./run_all.sh --from 7     start at scenario 7 (7, 7a, 7b, 7c...)
+#     ./run_all.sh --only 7     run scenario 7 only (7a, 7b, 7c included)
 #     ./run_all.sh --dry        show the plan without running anything
 #
 # Windows note: Git Bash rewrites arguments that start with "/" into Windows
@@ -26,13 +27,16 @@ set -u
 cd "$(dirname "$0")"
 
 START_NUM=1
+END_NUM=10
 DRY_RUN=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry)     DRY_RUN=1 ;;
         --from)    START_NUM=${2:-1}; shift ;;
         --from=*)  START_NUM=${1#--from=} ;;
-        -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+        --only)    START_NUM=${2:-1}; END_NUM=$START_NUM; shift ;;
+        --only=*)  START_NUM=${1#--only=}; END_NUM=$START_NUM ;;
+        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
         *)         echo "Unknown option: $1"; exit 1 ;;
     esac
     shift
@@ -50,7 +54,7 @@ for candidate in python3 python py; do
     fi
 done
 
-echo "=== Phase 2 runner (from scenario $START_NUM) ==="
+echo "=== Phase 2 runner (scenarios $START_NUM to $END_NUM) ==="
 [ -n "$PY" ] && echo "Python detected: $PY" || echo "No usable Python on PATH (summary will be skipped)"
 
 run() {
@@ -108,7 +112,7 @@ set_dmarc() {
 
 scenario() {
     local n="$1"
-    [ "$n" -ge "$START_NUM" ]
+    [ "$n" -ge "$START_NUM" ] && [ "$n" -le "$END_NUM" ]
 }
 
 # ---------------------------------------------------------------- scenarios

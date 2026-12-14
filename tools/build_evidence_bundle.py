@@ -31,6 +31,7 @@ CONFIG_FILES = [
     ".env",
     "run_all.sh",
     "capture.sh",
+    "app/auth.py",
     "app/receiver.py",
     "app/send.py",
     "app/forwarder.py",
