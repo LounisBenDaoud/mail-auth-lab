@@ -1,0 +1,9 @@
+From: ceo@victim.test
+To: user@receiver.test
+Subject: Urgent payment request
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+Authentication-Results: mail-auth-lab; spf=none; dkim=none; dmarc=none
+
+Please process this payment immediately.

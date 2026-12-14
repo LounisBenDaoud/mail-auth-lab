@@ -1,0 +1,38 @@
+================================================================
+===== gmail.com =====
+================================================================
+--- SPF (TXT @) ---
+"v=spf1 redirect=_spf.google.com"
+--- DMARC (_dmarc) ---
+"v=DMARC1; p=none; sp=quarantine; rua=mailto:mailauth-reports@google.com"
+--- DKIM (selecteurs courants) ---
+  (aucun selecteur courant trouve - DKIM peut utiliser un selecteur dynamique)
+
+================================================================
+===== paypal.com =====
+================================================================
+--- SPF (TXT @) ---
+"v=spf1 include:pp._spf.paypal.com include:3ph1._spf.paypal.com include:3ph2._spf.paypal.com include:3ph3._spf.paypal.com include:3ph4._spf.paypal.com include:sendgrid.net include:aspmx.pardot.com ~all"
+--- DMARC (_dmarc) ---
+"v=DMARC1; p=reject; rua=mailto:d@rua.agari.com,mailto:dmarc_agg@vali.email; ruf=mailto:d@ruf.agari.com,mailto:MTc4Mzcw@ruf.vali.email"
+--- DKIM (selecteurs courants) ---
+  (aucun selecteur courant trouve - DKIM peut utiliser un selecteur dynamique)
+
+================================================================
+===== example.com =====
+================================================================
+--- SPF (TXT @) ---
+"v=spf1 -all"
+--- DMARC (_dmarc) ---
+"v=DMARC1;p=reject;sp=reject;adkim=s;aspf=s"
+--- DKIM (selecteurs courants) ---
+  google._domainkey.example.com -> "v=DKIM1; p="...
+  s1._domainkey.example.com -> "v=DKIM1; p="...
+  s2._domainkey.example.com -> "v=DKIM1; p="...
+  selector1._domainkey.example.com -> "v=DKIM1; p="...
+  selector2._domainkey.example.com -> "v=DKIM1; p="...
+  default._domainkey.example.com -> "v=DKIM1; p="...
+  dkim._domainkey.example.com -> "v=DKIM1; p="...
+  k1._domainkey.example.com -> "v=DKIM1; p="...
+  mx._domainkey.example.com -> "v=DKIM1; p="...
+

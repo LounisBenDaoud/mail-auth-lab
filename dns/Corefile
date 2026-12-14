@@ -1,0 +1,24 @@
+.:53 {
+    errors
+    log
+    hosts {
+        172.28.0.10 legit
+        172.28.0.20 forwarder
+        172.28.0.30 receiver
+        172.28.0.66 attacker
+        fallthrough
+    }
+    forward . 1.1.1.1
+}
+
+victim.test:53 {
+    errors
+    log
+    file /zones/victim.test.db
+}
+
+attacker.test:53 {
+    errors
+    log
+    file /zones/attacker.test.db
+}

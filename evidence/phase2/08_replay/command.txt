@@ -1,0 +1,1 @@
+$ docker compose exec attacker python send.py --replay /mail/outgoing/scenario04_valid_dkim.eml --envelope-from alice@victim.test --to replay@receiver.test 

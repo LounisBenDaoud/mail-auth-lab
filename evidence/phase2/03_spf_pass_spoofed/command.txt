@@ -1,0 +1,1 @@
+$ docker compose exec attacker python send.py --envelope-from attacker@attacker.test --header-from ceo@victim.test --subject Invoice\ approval 

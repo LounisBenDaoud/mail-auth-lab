@@ -1,0 +1,36 @@
+=== DNS records ===
+victim.test
+  SPF   : v=spf1 ip4:172.28.0.10 -all
+  DMARC : v=DMARC1; p=none; rua=mailto:dmarc@victim.test
+  DKIM  : selector1._domainkey -> p=present (392 b64 chars, DER 294 bytes)
+attacker.test
+  SPF   : v=spf1 ip4:172.28.0.66 -all
+  DMARC : v=DMARC1; p=none
+  DKIM  : selector1._domainkey -> p=present (392 b64 chars, DER 294 bytes)
+
+=== Key material (private key used by each scenario vs DNS) ===
+  [OK  ] attacker_private.pem     vs attacker.test  p= matches attacker_private.pem (SPKI, verifies a real signature)
+  [OK  ] victim_private.pem       vs victim.test    p= matches victim_private.pem (SPKI, verifies a real signature)
+
+=== DMARC record rewriting (tools/set_dmarc.py) ===
+  [OK  ] p=none       serial=2026121402  p=none, SOA serial=2026121402
+  [OK  ] p=quarantine serial=2026121403  p=quarantine, SOA serial=2026121403
+  [OK  ] p=reject     serial=2026121404  p=reject, SOA serial=2026121404
+
+=== Simulated results (receiver decision logic) ===
+id   spf    dkim   dmarc  folder      expected
+----------------------------------------------
+01   none   none   none   inbox       OK
+02   fail   none   none   inbox       OK
+03   pass   none   none   inbox       OK
+04   none   pass   none   inbox       OK
+05   none   fail   none   inbox       OK
+06   none   pass   none   inbox       OK
+07a  pass   pass   fail   inbox       OK
+07b  pass   pass   fail   quarantine  OK
+07c  pass   pass   fail   rejected    OK
+08   fail   pass   pass   inbox       OK
+09   fail   pass   pass   inbox       OK
+10   pass   pass   pass   inbox       OK
+
+Pre-flight checks passed: records, keys and decision logic all produce the expected Phase 2 table.

@@ -1,0 +1,2 @@
+Original message saved: /mail/outgoing/bea0bf5f343e4f75a355385a753d8abf.eml
+Sending failed: (550, b'5.7.1 DMARC policy rejection')

@@ -1,0 +1,2 @@
+receiver  | DKIM verification error: body hash mismatch (got b'0RFl1N4XPW7THNsjRjJAxhE5+CD2s+mJhJHPg4HFKb8=', expected b'e1X6/mW0x0/6ykCx/pnu+bGQC+oJHpK/ZoCTwQTKExE=')
+receiver  | IP=172.28.0.10 MAIL_FROM=alice@victim.test HEADER_FROM=victim.test SPF=none DKIM=fail DMARC=none POLICY=none DESTINATION=/mail/inbox

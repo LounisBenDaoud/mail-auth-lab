@@ -1,0 +1,16 @@
+# Scenario          : 09_forwarding
+# Captured (host)   : 2026-12-14 17:08:02 MST
+# AUTH_MODE in .env : AUTH_MODE=dmarc
+# DMARC policy      : _dmarc IN TXT "v=DMARC1; p=reject; rua=mailto:dmarc@victim.test"
+# SOA serial        :     2026121404
+
+# Receiver containers report:
+  AUTH_MODE (read by receiver.py) = dmarc
+
+# docker compose ps:
+NAME        IMAGE                                                                     COMMAND                  SERVICE     CREATED          STATUS          PORTS
+attacker    sha256:d7e038a54bfe72caab3149eb4e981a0870a002d4c97b9d2b6a9d22f051d9e836   "sleep infinity"         attacker    12 minutes ago   Up 12 minutes   
+dns         coredns/coredns:1.11.3                                                    "/coredns -conf /Cor…"   dns         12 minutes ago   Up 15 seconds   53/tcp, 53/udp
+forwarder   sha256:e59cdcc9f43d0db0b82f6de058fca0f51d0963d0bde59a5844e6ca6fae79152d   "python forwarder.py"    forwarder   12 minutes ago   Up 12 minutes   
+legit       sha256:1d2b9ed1259efeb745445abe4d1b16f06903481f9379f75598a8e38983b730ad   "sleep infinity"         legit       12 minutes ago   Up 12 minutes   
+receiver    mail-auth-lab-receiver                                                    "python receiver.py"     receiver    42 seconds ago   Up 38 seconds   0.0.0.0:2525->2525/tcp, [::]:2525->2525/tcp

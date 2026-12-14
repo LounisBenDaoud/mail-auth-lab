@@ -1,0 +1,3 @@
+# Keep line endings consistent across platforms. The shell scripts run from
+# Git Bash and inside the containers, so they must stay LF.
+* text=auto eol=lf

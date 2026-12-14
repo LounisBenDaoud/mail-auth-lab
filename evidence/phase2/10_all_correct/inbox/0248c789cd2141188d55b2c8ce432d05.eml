@@ -1,0 +1,17 @@
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/simple; d=victim.test;
+ i=@victim.test; q=dns/txt; s=selector1; t=1797268092; h=from : to :
+ subject; bh=e1X6/mW0x0/6ykCx/pnu+bGQC+oJHpK/ZoCTwQTKExE=;
+ b=jhVod0D9nLsWXIbj7hBS+/SVv2j8+nwqnJHEl27O6e/McyiXv2VjNhH+TBpxkvprhEn6+
+ U8bSRzy0Q28jC3jt4eZxxe4t67wR8GglsFSK1S0xE5pLDhZOE5qyCA6sEHxFI80pyIUxBgD
+ psAe4/GdOq/zXLaArvP2eMUiZygdUegL8QYeSwHI9hQZExJOe9bvEpPtiWCWILypPPu3swL
+ Xqjb+HeA7i0e0mZp6X4g9WgHPpi11kBAz//OihdsApZLbpmemvgWGOjl30+2BegyrUhrozu
+ XbjMRHGlWlN594sNRFfmlL0epxuLKrvmWhaBnudKTmrVRJnJifr5ymq4HQGg==
+From: alice@victim.test
+To: user@receiver.test
+Subject: Mail authentication laboratory
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+Authentication-Results: mail-auth-lab; spf=pass; dkim=pass; dmarc=pass
+
+Testing SPF DKIM and DMARC.

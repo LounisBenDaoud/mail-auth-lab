@@ -1,0 +1,1 @@
+receiver  | IP=172.28.0.66 MAIL_FROM=alice@victim.test HEADER_FROM=victim.test SPF=fail DKIM=none DMARC=none POLICY=none DESTINATION=/mail/inbox

@@ -1,0 +1,71 @@
+services:
+
+  dns:
+    image: coredns/coredns:1.11.3
+    container_name: dns
+    command: -conf /Corefile
+    volumes:
+      - ./dns/Corefile:/Corefile:ro
+      - ./dns/zones:/zones:ro
+    networks:
+      mailnet:
+        ipv4_address: 172.28.0.2
+
+  legit:
+    build: ./app
+    container_name: legit
+    command: ["sleep", "infinity"]
+    dns:
+      - 172.28.0.2
+    volumes:
+      - ./keys:/keys:ro
+      - ./mail:/mail
+    networks:
+      mailnet:
+        ipv4_address: 172.28.0.10
+
+  forwarder:
+    build: ./app
+    container_name: forwarder
+    command: ["python", "forwarder.py"]
+    dns:
+      - 172.28.0.2
+    networks:
+      mailnet:
+        ipv4_address: 172.28.0.20
+
+  receiver:
+    build: ./app
+    container_name: receiver
+    command: ["python", "receiver.py"]
+    environment:
+      AUTH_MODE: ${AUTH_MODE:-none}
+    dns:
+      - 172.28.0.2
+    volumes:
+      - ./mail:/mail
+    ports:
+      - "2525:2525"
+    networks:
+      mailnet:
+        ipv4_address: 172.28.0.30
+  attacker:
+    build: ./app
+    container_name: attacker
+    command: ["sleep", "infinity"]
+    dns:
+      - 172.28.0.2
+    volumes:
+      - ./keys:/keys:ro
+      - ./mail:/mail
+    networks:
+      mailnet:
+        ipv4_address: 172.28.0.66
+    
+
+networks:
+  mailnet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
