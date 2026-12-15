@@ -168,3 +168,7 @@ in the zones were the wrong keys. Both states are kept for comparison in
 
 The report and the artefacts that were handed in are not part of this
 repository.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
