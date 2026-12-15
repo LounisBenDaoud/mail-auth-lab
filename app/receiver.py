@@ -31,9 +31,9 @@ DESTINATIONS = {
 }
 
 
-def get_dns_txt(name):
+def get_dns_txt(name, timeout=5):
     try:
-        answers = dns.resolver.resolve(name, "TXT")
+        answers = dns.resolver.resolve(name, "TXT", lifetime=timeout)
         return [b"".join(r.strings) for r in answers]
     except Exception:
         return []
@@ -43,7 +43,7 @@ def get_dkim_txt(name, timeout=5):
     # dkimpy passes the query name as bytes; be tolerant of both.
     if isinstance(name, bytes):
         name = name.decode()
-    records = get_dns_txt(name.rstrip("."))
+    records = get_dns_txt(name.rstrip("."), timeout=timeout)
     return records[0] if records else None
 
 
@@ -178,6 +178,11 @@ class MailHandler:
         return smtp_response
 
 
+async def _wait_forever() -> None:
+    """Keep the process alive while aiosmtpd serves in its own thread."""
+    await asyncio.Event().wait()
+
+
 def main() -> None:
     for folder in DESTINATIONS.values():
         folder.mkdir(parents=True, exist_ok=True)
@@ -193,8 +198,10 @@ def main() -> None:
     print(f"Receiver started. AUTH_MODE={MODE}", flush=True)
 
     try:
-        asyncio.get_event_loop().run_forever()
+        asyncio.run(_wait_forever())
     except KeyboardInterrupt:
+        pass
+    finally:
         controller.stop()
 
 

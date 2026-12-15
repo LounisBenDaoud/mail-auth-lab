@@ -21,7 +21,7 @@ jobs:
         run: python -m py_compile tools/*.py
 
       - name: Lint the shell scripts
-        run: shellcheck -S warning run_all.sh capture.sh phase3/lookup_public_dns.sh
+        run: shellcheck -S warning run_all.sh capture.sh reset.sh phase3/lookup_public_dns.sh
 
       - name: Run the tests
         run: python -m unittest discover -s tests -v
