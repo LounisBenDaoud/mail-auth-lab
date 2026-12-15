@@ -1,5 +1,7 @@
 # Mail authentication laboratory — SPF, DKIM and DMARC
 
+[![preflight](https://github.com/LounisBenDaoud/mail-auth-lab/actions/workflows/preflight.yml/badge.svg)](https://github.com/LounisBenDaoud/mail-auth-lab/actions/workflows/preflight.yml)
+
 Twelve attack and defence scenarios on a five-container Docker lab: what SPF,
 DKIM and DMARC each prove on their own, where each one fails, and what a
 published policy actually changes.
