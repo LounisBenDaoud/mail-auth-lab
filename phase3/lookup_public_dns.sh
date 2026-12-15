@@ -14,7 +14,7 @@
 #     ./phase3/lookup_public_dns.sh | tee phase3/dns_lookups.txt
 
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 DOMAINS="$*"
 [ -n "$DOMAINS" ] || DOMAINS="gmail.com google.com microsoft.com paypal.com example.com"

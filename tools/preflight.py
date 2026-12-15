@@ -32,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import set_dmarc  # noqa: E402  (same directory)
+import scenarios  # noqa: E402  (same directory)
 
 ROOT = Path(__file__).resolve().parent.parent
 ZONES = ROOT / "dns" / "zones"
@@ -193,88 +194,34 @@ def aligned(a: str, b: str) -> bool:
     return bool(a) and a.lower().rstrip(".") == b.lower().rstrip(".")
 
 
-# ----------------------------------------------------------------- scenario
-SCENARIOS = [
-    # id, mode, peer ip, envelope sender, visible From, signing key, d=, policy
-    dict(id="01", mode="none", peer="172.28.0.66",
-         env="attacker@attacker.test", frm="ceo@victim.test"),
-    dict(id="02", mode="spf", peer="172.28.0.66",
-         env="alice@victim.test", frm="ceo@victim.test"),
-    dict(id="03", mode="spf", peer="172.28.0.66",
-         env="attacker@attacker.test", frm="ceo@victim.test"),
-    dict(id="04", mode="dkim", peer="172.28.0.10",
-         env="alice@victim.test", frm="alice@victim.test",
-         key="victim_private.pem", d="victim.test"),
-    dict(id="05", mode="dkim", peer="172.28.0.10",
-         env="alice@victim.test", frm="alice@victim.test",
-         key="victim_private.pem", d="victim.test", tamper=True),
-    dict(id="06", mode="dkim", peer="172.28.0.66",
-         env="attacker@attacker.test", frm="ceo@victim.test",
-         key="attacker_private.pem", d="attacker.test"),
-    dict(id="07a", mode="dmarc", peer="172.28.0.66",
-         env="attacker@attacker.test", frm="ceo@victim.test",
-         key="attacker_private.pem", d="attacker.test", policy="none"),
-    dict(id="07b", mode="dmarc", peer="172.28.0.66",
-         env="attacker@attacker.test", frm="ceo@victim.test",
-         key="attacker_private.pem", d="attacker.test", policy="quarantine"),
-    dict(id="07c", mode="dmarc", peer="172.28.0.66",
-         env="attacker@attacker.test", frm="ceo@victim.test",
-         key="attacker_private.pem", d="attacker.test", policy="reject"),
-    dict(id="08", mode="dmarc", peer="172.28.0.66",
-         env="alice@victim.test", frm="alice@victim.test",
-         key="victim_private.pem", d="victim.test", policy="reject"),
-    dict(id="09", mode="dmarc", peer="172.28.0.20",
-         env="alice@victim.test", frm="alice@victim.test",
-         key="victim_private.pem", d="victim.test", policy="reject"),
-    dict(id="10", mode="dmarc", peer="172.28.0.10",
-         env="alice@victim.test", frm="alice@victim.test",
-         key="victim_private.pem", d="victim.test", policy="reject"),
-]
-
-EXPECTED = {
-    "01": ("none", "none", "none", "inbox"),
-    "02": ("fail", "none", "none", "inbox"),
-    "03": ("pass", "none", "none", "inbox"),
-    "04": ("none", "pass", "none", "inbox"),
-    "05": ("none", "fail", "none", "inbox"),
-    "06": ("none", "pass", "none", "inbox"),
-    "07a": ("pass", "pass", "fail", "inbox"),
-    "07b": ("pass", "pass", "fail", "quarantine"),
-    "07c": ("pass", "pass", "fail", "rejected"),
-    "08": ("fail", "pass", "pass", "inbox"),
-    "09": ("fail", "pass", "pass", "inbox"),
-    "10": ("pass", "pass", "pass", "inbox"),
-}
-
-
 def domain_of(address: str) -> str:
     return address.rsplit("@", 1)[-1].lower() if "@" in address else ""
 
 
-def simulate(scenario: dict) -> tuple[str, str, str, str, str]:
-    mode = scenario["mode"]
-    env_domain = domain_of(scenario["env"])
-    from_domain = domain_of(scenario["frm"])
+def simulate(scenario: scenarios.Scenario) -> tuple[str, str, str, str, str]:
+    mode = scenario.mode
+    env_domain = domain_of(scenario.envelope)
+    from_domain = domain_of(scenario.visible_from)
 
     spf = "none"
     dkim = "none"
     dmarc = "none"
     # run_all.sh writes the policy the zone should hold for that step.
-    policy = scenario.get("policy") or dmarc_policy(from_domain)
+    policy = scenario.policy or dmarc_policy(from_domain)
 
     if mode in ("spf", "dmarc"):
-        spf = spf_evaluate(spf_for(env_domain), scenario["peer"])
+        spf = spf_evaluate(spf_for(env_domain), scenario.peer)
 
     if mode in ("dkim", "dmarc"):
-        key = KEYS / scenario["key"]
-        published = dkim_p(dkim_for(scenario["d"]))
+        key = KEYS / scenario.key
+        published = dkim_p(dkim_for(scenario.dkim_domain))
         key_ok = check_key_pair(key, published)[0]
         # A signature only survives if the key matches and the body is intact.
-        dkim = "pass" if (key_ok and not scenario.get("tamper")) else "fail"
+        dkim = "pass" if (key_ok and not scenario.tamper) else "fail"
 
     if mode == "dmarc":
         spf_ok = spf == "pass" and aligned(env_domain, from_domain)
-        dkim_ok = dkim == "pass" and aligned(scenario["d"], from_domain)
+        dkim_ok = dkim == "pass" and aligned(scenario.dkim_domain, from_domain)
         dmarc = "pass" if (spf_ok or dkim_ok) else "fail"
 
     destination = "inbox"
@@ -304,7 +251,7 @@ def main() -> int:
               f"({len(p) if p else 0} b64 chars, DER {len(base64.b64decode(p)) if p else 0} bytes)")
 
     print("\n=== Key material (private key used by each scenario vs DNS) ===")
-    used = {s["key"] for s in SCENARIOS if s.get("key")}
+    used = {s.key for s in scenarios.SCENARIOS if s.key}
     for key_name in sorted(used):
         domain = VICTIM if "victim" in key_name else ATTACKER
         ok, detail = check_key_pair(KEYS / key_name, dkim_p(dkim_for(domain)))
@@ -317,9 +264,7 @@ def main() -> int:
     zone_path = ZONES / f"{VICTIM}.db"
     with open(zone_path, encoding="utf-8", newline="") as handle:
         zone_text = handle.read()
-    for policy, serial in (("none", "2026121402"),
-                           ("quarantine", "2026121403"),
-                           ("reject", "2026121404")):
+    for policy, serial in scenarios.published_policies().items():
         try:
             updated = set_dmarc.rewrite(zone_text, policy, serial)
             value = re.search(r'(?m)^_dmarc IN TXT "(.*)"$', updated)
@@ -337,20 +282,47 @@ def main() -> int:
         if not ok:
             FAIL.append(f"set_dmarc p={policy} serial={serial}: {detail}")
 
+    print("\n=== Runner coverage (run_all.sh) ===")
+    runner_path = ROOT / "run_all.sh"
+    if runner_path.exists():
+        runner_text = runner_path.read_text(encoding="utf-8", errors="replace")
+
+        captured = scenarios.folders_in_runner(runner_text)
+        if captured == scenarios.FOLDERS:
+            print(f"  [OK  ] captures exactly the {len(scenarios.FOLDERS)} "
+                  "scenarios in the table")
+        else:
+            detail = (f"missing {sorted(scenarios.FOLDERS - captured)}"
+                      f" or unknown {sorted(captured - scenarios.FOLDERS)}")
+            print(f"  [FAIL] {detail}")
+            FAIL.append(f"run_all.sh coverage: {detail}")
+
+        published = scenarios.policies_in_runner(runner_text)
+        wanted = scenarios.published_policies()
+        if published == wanted:
+            print(f"  [OK  ] publishes {len(wanted)} policy/serial pairs")
+        else:
+            detail = f"runner publishes {published}, table says {wanted}"
+            print(f"  [FAIL] {detail}")
+            FAIL.append(f"run_all.sh policies: {detail}")
+    else:
+        print("  [FAIL] run_all.sh not found")
+        FAIL.append("run_all.sh not found")
+
     print("\n=== Simulated results (receiver decision logic) ===")
-    header = f"{'id':<4} {'spf':<6} {'dkim':<6} {'dmarc':<6} {'folder':<11} expected"
+    header = f"{'scenario':<26} {'spf':<6} {'dkim':<6} {'dmarc':<6} {'folder':<11} expected"
     print(header)
     print("-" * len(header))
 
-    for scenario in SCENARIOS:
+    for scenario in scenarios.SCENARIOS:
         spf, dkim, dmarc, destination, _ = simulate(scenario)
-        expected = EXPECTED[scenario["id"]]
+        expected = scenario.result
         observed = (spf, dkim, dmarc, destination)
         match = observed == expected
-        print(f"{scenario['id']:<4} {spf:<6} {dkim:<6} {dmarc:<6} "
+        print(f"{scenario.folder:<26} {spf:<6} {dkim:<6} {dmarc:<6} "
               f"{destination:<11} {'OK' if match else 'DIFF -> ' + str(expected)}")
         if not match:
-            FAIL.append(f"scenario {scenario['id']}: observed {observed}, "
+            FAIL.append(f"scenario {scenario.folder}: observed {observed}, "
                         f"expected {expected}")
 
     print()

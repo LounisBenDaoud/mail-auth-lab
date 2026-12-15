@@ -32,11 +32,11 @@ Twelve folders, one per scenario. Each one contains:
 | `03_spf_pass_spoofed` | SPF pass with a spoofed From | `pass` | `none` | `none` | `inbox` | OK   |
 | `04_valid_dkim` | Valid DKIM signature | `none` | `pass` | `none` | `inbox` | OK   |
 | `05_dkim_tampered` | Body modified after signing | `none` | `fail` | `none` | `inbox` | OK   |
-| `06_attacker_dkim` | Valid DKIM signed by the attacker | `none` | `pass` | `none` | `inbox` | OK   |
+| `06_attacker_dkim` | Valid DKIM signed by the attacker's domain | `none` | `pass` | `none` | `inbox` | OK   |
 | `07a_dmarc_none` | DMARC p=none | `pass` | `pass` | `fail` | `inbox` | OK   |
 | `07b_dmarc_quarantine` | DMARC p=quarantine | `pass` | `pass` | `fail` | `quarantine` | OK   |
 | `07c_dmarc_reject` | DMARC p=reject | `pass` | `pass` | `fail` | `rejected` | OK   |
-| `08_replay` | Replay of a signed message | `fail` | `pass` | `pass` | `inbox` | OK   |
+| `08_replay` | Replay of a legitimately signed message | `fail` | `pass` | `pass` | `inbox` | OK   |
 | `09_forwarding` | Forwarding through a relay | `fail` | `pass` | `pass` | `inbox` | OK   |
 | `10_all_correct` | Fully correct configuration | `pass` | `pass` | `pass` | `inbox` | OK   |
 

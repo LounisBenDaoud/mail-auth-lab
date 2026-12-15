@@ -21,6 +21,11 @@ import sys
 import zipfile
 from pathlib import Path
 
+# Allow `python3 tools/build_evidence_bundle.py` from anywhere.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import scenarios  # noqa: E402  (same directory)
+
 ROOT = Path(__file__).resolve().parent.parent
 EVIDENCE = ROOT / "evidence"
 OUT = ROOT / "deliverables"
@@ -41,34 +46,6 @@ CONFIG_FILES = [
     "dns/zones/victim.test.db",
     "dns/zones/attacker.test.db",
 ]
-
-SCENARIOS = [
-    ("01_no_protection", "No protection, spoofed From",
-     "none", "none", "none", "inbox"),
-    ("02_spf_fail", "SPF failure",
-     "fail", "none", "none", "inbox"),
-    ("03_spf_pass_spoofed", "SPF pass with a spoofed From",
-     "pass", "none", "none", "inbox"),
-    ("04_valid_dkim", "Valid DKIM signature",
-     "none", "pass", "none", "inbox"),
-    ("05_dkim_tampered", "Body modified after signing",
-     "none", "fail", "none", "inbox"),
-    ("06_attacker_dkim", "Valid DKIM signed by the attacker",
-     "none", "pass", "none", "inbox"),
-    ("07a_dmarc_none", "DMARC p=none",
-     "pass", "pass", "fail", "inbox"),
-    ("07b_dmarc_quarantine", "DMARC p=quarantine",
-     "pass", "pass", "fail", "quarantine"),
-    ("07c_dmarc_reject", "DMARC p=reject",
-     "pass", "pass", "fail", "rejected"),
-    ("08_replay", "Replay of a signed message",
-     "fail", "pass", "pass", "inbox"),
-    ("09_forwarding", "Forwarding through a relay",
-     "fail", "pass", "pass", "inbox"),
-    ("10_all_correct", "Fully correct configuration",
-     "pass", "pass", "pass", "inbox"),
-]
-
 
 def stage_configuration() -> int:
     """Copy the laboratory's own configuration into evidence/configuration/."""
@@ -108,13 +85,15 @@ def stage_configuration() -> int:
 
 def write_index() -> None:
     rows = []
-    for name, title, spf, dkim, dmarc, folder in SCENARIOS:
+    for scenario in scenarios.SCENARIOS:
         status = "OK  "
-        folder_path = EVIDENCE / "phase2" / name
+        folder_path = EVIDENCE / "phase2" / scenario.folder
         if not folder_path.is_dir():
             status = "MISSING"
-        rows.append(f"| `{name}` | {title} | `{spf}` | `{dkim}` | `{dmarc}` "
-                    f"| `{folder}` | {status} |")
+        rows.append(f"| `{scenario.folder}` | {scenario.title} "
+                    f"| `{scenario.spf}` | `{scenario.dkim}` "
+                    f"| `{scenario.dmarc}` | `{scenario.destination}` "
+                    f"| {status} |")
 
     index = f"""# Evidence bundle — SPF, DKIM and DMARC laboratory
 

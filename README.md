@@ -128,7 +128,7 @@ must equal the visible `From` domain.
 | `mail/` | runtime spool: signed originals and delivered messages — **not committed** |
 | `docker-compose.yml`, `.env` | the five containers, the 172.28.0.0/24 network, the active `AUTH_MODE` |
 | `run_all.sh`, `capture.sh` | run the twelve scenarios / capture one |
-| `tools/` | key generation, offline preflight, summary, evidence packaging |
+| `tools/` | `scenarios.py` (single source of truth for the twelve scenarios), key generation, offline preflight, summary, evidence packaging |
 | `evidence/` | configuration snapshot, twelve scenario folders, offline preflight logs |
 | `phase3/` | real-world DNS lookups of public domains |
 

@@ -18,142 +18,16 @@ import re
 import sys
 from pathlib import Path
 
+# Allow `python3 tools/summarize.py` from anywhere.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import scenarios  # noqa: E402  (same directory)
+
 ROOT = Path(__file__).resolve().parent.parent
 EVIDENCE = ROOT / "evidence" / "phase2"
 
 ARTIFACTS = ("meta.txt", "dns.txt", "command.txt",
              "command-output.txt", "exit-status.txt", "receiver.log")
-
-# scenario -> (spf, dkim, dmarc, destination, expected sender exit status)
-EXPECTED: dict[str, tuple[str, str, str, str, int]] = {
-    "01_no_protection":     ("none", "none", "none", "inbox", 0),
-    "02_spf_fail":          ("fail", "none", "none", "inbox", 0),
-    "03_spf_pass_spoofed":  ("pass", "none", "none", "inbox", 0),
-    "04_valid_dkim":        ("none", "pass", "none", "inbox", 0),
-    "05_dkim_tampered":     ("none", "fail", "none", "inbox", 0),
-    "06_attacker_dkim":     ("none", "pass", "none", "inbox", 0),
-    "07a_dmarc_none":       ("pass", "pass", "fail", "inbox", 0),
-    "07b_dmarc_quarantine": ("pass", "pass", "fail", "quarantine", 0),
-    "07c_dmarc_reject":     ("pass", "pass", "fail", "rejected", 1),
-    "08_replay":            ("fail", "pass", "pass", "inbox", 0),
-    "09_forwarding":        ("fail", "pass", "pass", "inbox", 0),
-    "10_all_correct":       ("pass", "pass", "pass", "inbox", 0),
-}
-
-INFO: dict[str, dict[str, str]] = {
-    "01_no_protection": {
-        "title": "No protection, spoofed From",
-        "objective": "Show that SMTP accepts a spoofed visible sender when no "
-                     "check is enabled.",
-        "config": "AUTH_MODE=none. No SPF, DKIM or DMARC check at all.",
-        "note": "The message lands in the inbox with spf=none, dkim=none, "
-                "dmarc=none. The displayed address is ceo@victim.test while "
-                "the envelope sender is attacker@attacker.test.",
-    },
-    "02_spf_fail": {
-        "title": "SPF failure",
-        "objective": "Show that SPF identifies a sending IP that is not "
-                     "authorised for the envelope sender's domain.",
-        "config": "AUTH_MODE=spf. victim.test allows only ip4:172.28.0.10; "
-                  "the attacker sends from 172.28.0.66.",
-        "note": "spf=fail, dkim=none, dmarc=none. The message is accepted "
-                "anyway: the SPF mode records the result without rejecting.",
-    },
-    "03_spf_pass_spoofed": {
-        "title": "SPF pass with a spoofed From",
-        "objective": "Show that a valid SPF result does not guarantee the "
-                     "authenticity of the visible From address.",
-        "config": "AUTH_MODE=spf. MAIL FROM attacker@attacker.test (allowed by "
-                  "attacker.test's SPF), From ceo@victim.test.",
-        "note": "spf=pass but the envelope and header domains differ. This is "
-                "exactly what DMARC fixes with alignment.",
-    },
-    "04_valid_dkim": {
-        "title": "Valid DKIM signature",
-        "objective": "Show a nominal end-to-end DKIM verification.",
-        "config": "AUTH_MODE=dkim. Sent from legit (172.28.0.10), signature "
-                  "d=victim.test, s=selector1, key /keys/victim_private.pem, "
-                  "public key published at selector1._domainkey.victim.test.",
-        "note": "dkim=pass. The signature covers from, to and subject and the "
-                "body hash matches: the published public key really is the "
-                "public half of the signing key.",
-    },
-    "05_dkim_tampered": {
-        "title": "Body modified after signing",
-        "objective": "Show that any change to the body invalidates the "
-                     "signature (the body hash).",
-        "config": "AUTH_MODE=dkim. The body is signed, then replaced by "
-                  "--tamper before sending.",
-        "note": "dkim=fail although the signing domain is correct: only the "
-                "body hash differs.",
-    },
-    "06_attacker_dkim": {
-        "title": "Valid DKIM signed by the attacker's domain",
-        "objective": "Show that a valid DKIM signature authenticates only the "
-                     "signing domain, never the From address.",
-        "config": "AUTH_MODE=dkim. d=attacker.test signed with "
-                  "/keys/attacker_private.pem, From ceo@victim.test.",
-        "note": "dkim=pass but d=attacker.test does not align with victim.test: "
-                "DMARC would reject this message.",
-    },
-    "07a_dmarc_none": {
-        "title": "DMARC p=none",
-        "objective": "Observe the monitoring policy: the unaligned message is "
-                     "accepted but logged.",
-        "config": "AUTH_MODE=dmarc, _dmarc.victim.test = p=none. The attack "
-                  "combines scenarios 3 and 6.",
-        "note": "spf=pass, dkim=pass, dmarc=fail, delivered to the inbox.",
-    },
-    "07b_dmarc_quarantine": {
-        "title": "DMARC p=quarantine",
-        "objective": "Verify that the quarantine policy isolates the message.",
-        "config": "AUTH_MODE=dmarc, _dmarc.victim.test = p=quarantine, "
-                  "SOA serial incremented.",
-        "note": "spf=pass, dkim=pass, dmarc=fail, message moved into "
-                "mail/quarantine/.",
-    },
-    "07c_dmarc_reject": {
-        "title": "DMARC p=reject",
-        "objective": "Verify that the reject policy produces an SMTP refusal.",
-        "config": "AUTH_MODE=dmarc, _dmarc.victim.test = p=reject, SOA serial "
-                  "incremented.",
-        "note": "spf=pass, dkim=pass, dmarc=fail, response "
-                "550 5.7.1 DMARC policy rejection and sender exit status 1. "
-                "The annotated copy stays in mail/rejected/.",
-    },
-    "08_replay": {
-        "title": "Replay of a legitimately signed message",
-        "objective": "Show that DKIM does not protect against replay: a "
-                     "valid signature stays valid when the message is resent.",
-        "config": "AUTH_MODE=dmarc, p=reject. The attacker resends the "
-                  "original .eml of scenario 4, changing only the envelope.",
-        "note": "spf=fail (attacker's IP), dkim=pass (original signature "
-                "intact), dmarc=pass by DKIM alignment: the message is "
-                "delivered despite the SPF failure.",
-    },
-    "09_forwarding": {
-        "title": "Forwarding through a relay",
-        "objective": "Show that forwarding breaks SPF but preserves DKIM.",
-        "config": "AUTH_MODE=dmarc, p=reject. legit -> forwarder "
-                  "172.28.0.20 -> receiver.",
-        "note": "spf=fail because the receiver sees the forwarder's IP, "
-                "dkim=pass because the signed content did not change, "
-                "dmarc=pass by DKIM alignment.",
-    },
-    "10_all_correct": {
-        "title": "Fully correct configuration",
-        "objective": "Show that an authenticated and aligned message passes "
-                     "despite a p=reject policy.",
-        "config": "AUTH_MODE=dmarc, p=reject, SPF ip4:172.28.0.10, DKIM key "
-                  "published correctly.",
-        "note": "spf=pass, dkim=pass, dmarc=pass, delivered to the inbox.",
-    },
-}
-
-
-def expected_normalised(expected: tuple) -> tuple:
-    """EXPECTED stores the exit status as an int; the capture stores text."""
-    return expected[:4] + (str(expected[4]),)
 
 
 def find_eml(folder: Path) -> Path | None:
@@ -207,13 +81,12 @@ def observe(folder: Path) -> dict[str, str]:
     return observed
 
 
-def readme_for(name: str, folder: Path) -> tuple[str, bool]:
-    info = INFO[name]
-    expected = EXPECTED[name]
+def readme_for(scenario: scenarios.Scenario, folder: Path) -> tuple[str, bool]:
+    expected = scenario.expected
     observed = observe(folder)
 
     match = (observed["spf"], observed["dkim"], observed["dmarc"],
-             observed["folder"], observed["exit"]) == expected_normalised(expected)
+             observed["folder"], observed["exit"]) == expected
 
     command = "-"
     if (folder / "command.txt").exists():
@@ -228,13 +101,13 @@ def readme_for(name: str, folder: Path) -> tuple[str, bool]:
             receiver = lines[-1].strip()
 
     lines = [
-        f"# {info['title']}",
+        f"# {scenario.title}",
         "",
-        f"Scenario: `{name}`",
+        f"Scenario: `{scenario.folder}`",
         "",
-        f"**Objective**: {info['objective']}",
+        f"**Objective**: {scenario.objective}",
         "",
-        f"**Configuration**: {info['config']}",
+        f"**Configuration**: {scenario.config}",
         "",
         "## Command",
         "",
@@ -265,7 +138,7 @@ def readme_for(name: str, folder: Path) -> tuple[str, bool]:
         "",
         "## Verdict",
         "",
-        f"**{'MATCH' if match else 'MISMATCH'}** - {info['note']}",
+        f"**{'MATCH' if match else 'MISMATCH'}** - {scenario.note}",
         "",
         "## Attachments",
         "",
@@ -291,7 +164,8 @@ def main() -> int:
     rows = []
     problems = []
 
-    for name in EXPECTED:
+    for scenario in scenarios.SCENARIOS:
+        name = scenario.folder
         folder = EVIDENCE / name
         if not folder.is_dir():
             problems.append(f"{name}: evidence directory missing")
@@ -303,17 +177,17 @@ def main() -> int:
             problems.append(f"{name}: artifacts missing {', '.join(missing)}")
 
         if not args.results_only:
-            text, match = readme_for(name, folder)
+            text, match = readme_for(scenario, folder)
             (folder / "README.md").write_text(text, encoding="utf-8")
         else:
-            _, match = readme_for(name, folder)
+            _, match = readme_for(scenario, folder)
 
         observed = observe(folder)
         rows.append((name, observed["spf"], observed["dkim"],
                      observed["dmarc"], observed["folder"],
                      observed["exit"], "OK" if match else "MISMATCH"))
 
-        expected = expected_normalised(EXPECTED[name])
+        expected = scenario.expected
         if (observed["spf"], observed["dkim"], observed["dmarc"],
                 observed["folder"], observed["exit"]) != expected:
             problems.append(
@@ -343,7 +217,8 @@ def main() -> int:
                      f"{row[4]} | {row[5]} | {row[6]} |")
 
     lines += ["", "## Identity of each delivered message", ""]
-    for name in EXPECTED:
+    for scenario in scenarios.SCENARIOS:
+        name = scenario.folder
         folder = EVIDENCE / name
         if not folder.is_dir():
             continue

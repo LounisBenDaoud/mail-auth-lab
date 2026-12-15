@@ -24,7 +24,7 @@ export MSYS_NO_PATHCONV=1
 export MSYS2_ARG_CONV_EXCL='*'
 
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 
 START_NUM=1
 END_NUM=10
@@ -42,9 +42,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-# Python is only used for the optional summary at the end. On Windows,
-# `python3` is often the Microsoft Store stub, which exists but prints
-# "Python was not found" and exits non-zero - so we test it for real.
+# Python is used for tools/set_dmarc.py (scenario 7) and for the summary at
+# the end. On Windows, `python3` is often the Microsoft Store stub, which
+# exists but prints "Python was not found" and exits non-zero - so we test it
+# for real.
 PY=""
 for candidate in python3 python py; do
     if command -v "$candidate" >/dev/null 2>&1 &&
@@ -87,17 +88,18 @@ set_dmarc() {
     local zone="dns/zones/victim.test.db"
 
     if [ -n "$DRY_RUN" ]; then
-        echo "  [dry] set _dmarc p=$policy, SOA serial $serial in $zone"
+        echo "  [dry] tools/set_dmarc.py $policy $serial"
         return 0
     fi
 
-    # Pure sed: no Python dependency, and it works with LF or CRLF files.
-    sed -i -E \
-        "s#^_dmarc IN TXT .*#_dmarc IN TXT \"v=DMARC1; p=${policy}; rua=mailto:dmarc@victim.test\"#" \
-        "$zone"
-    sed -i -E \
-        "0,/^[[:space:]]+[0-9]{10}[[:space:]]*\$/s//    ${serial}/" \
-        "$zone"
+    # One implementation only: tools/set_dmarc.py, which preflight tests.
+    if [ -z "$PY" ]; then
+        echo "ERROR: scenario 7 needs Python on PATH (python3, python or py)"
+        echo "       for tools/set_dmarc.py; the DMARC policy cannot be"
+        echo "       rewritten without it."
+        exit 1
+    fi
+    run "$PY" tools/set_dmarc.py "$policy" "$serial"
 
     echo "    zone: $(grep -m1 '_dmarc IN TXT' "$zone")"
     echo "    SOA serial: $(grep -m1 -E '^[[:space:]]+[0-9]{10}[[:space:]]*$' "$zone" | tr -d ' ')"
@@ -166,12 +168,12 @@ if scenario 4; then
         echo "  [dry] copy newest signed mail/outgoing/*.eml -> scenario04_valid_dkim.eml"
     else
         ORIGINAL=""
-        for candidate in $(ls -t mail/outgoing/*.eml 2>/dev/null); do
+        while IFS= read -r candidate; do
             if grep -aq "^DKIM-Signature:" "$candidate"; then
                 ORIGINAL="$candidate"
                 break
             fi
-        done
+        done < <(ls -t mail/outgoing/*.eml 2>/dev/null)
         if [ -n "$ORIGINAL" ]; then
             cp "$ORIGINAL" mail/outgoing/scenario04_valid_dkim.eml
             echo "Scenario 4 original saved as mail/outgoing/scenario04_valid_dkim.eml"
